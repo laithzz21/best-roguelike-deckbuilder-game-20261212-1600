@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidebound Reliquary — a roguelike deckbuilder</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --ink: #eef3f1; --dim: #a9bcb6; --gold: #f2c14e; --teal: #2dd4bf;
+    --red: #fb7185; --panel: rgba(10, 26, 32, .88); --line: #2b4a52;
+  }
+  body {
+    font-family: Georgia, "Times New Roman", serif; color: var(--ink);
+    background:
+      radial-gradient(900px 500px at 18% -10%, rgba(45,212,191,.28), transparent 60%),
+      radial-gradient(800px 520px at 88% 110%, rgba(242,193,78,.20), transparent 60%),
+      linear-gradient(160deg, #06202b 0%, #0a3038 48%, #04141d 100%);
+    min-height: 100vh; overflow-x: hidden;
+  }
+  #app { max-width: 1280px; margin: 0 auto; padding: 18px 22px 26px; min-height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: 10px 16px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+  header .brand { font-size: 22px; letter-spacing: .04em; color: var(--gold); font-weight: bold; }
+  .stat { font-size: 16px; color: var(--dim); } .stat b { color: var(--ink); font-size: 18px; }
+  .stat .heart { color: var(--red); } .stat .coin { color: var(--gold); }
+  header .spacer { flex: 1; }
+  button { font-family: inherit; cursor: pointer; }
+  .btn { background: linear-gradient(180deg, #f6cf6b, #d99a26); color: #2a1a02; border: 0;
+    padding: 11px 22px; border-radius: 10px; font-size: 17px; font-weight: bold;
+    box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+  .btn:hover { filter: brightness(1.08); }
+  .btn.ghost { background: #12343e; color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  main { flex: 1; display: flex; flex-direction: column; }
+  h1.title { font-size: 76px; line-height: 1.02; color: #fff7e0; text-shadow: 0 6px 30px rgba(0,0,0,.6); }
+  h1.title .tide { color: var(--teal); }
+  .subtitle { font-size: 21px; color: var(--dim); max-width: 640px; line-height: 1.5; }
+  .cover { flex: 1; display: grid; grid-template-columns: 1.25fr .75fr; gap: 36px; align-items: center; padding: 34px 8px; }
+  .cover .cta { display: flex; gap: 14px; margin-top: 28px; align-items: center; flex-wrap: wrap; }
+  .howto { margin-top: 26px; color: var(--dim); font-size: 16px; line-height: 1.65; }
+  .howto b { color: var(--ink); }
+  .lantern { position: relative; height: 460px; border-radius: 22px; overflow: hidden;
+    background: radial-gradient(340px 340px at 50% 42%, rgba(242,193,78,.5), rgba(242,193,78,.08) 55%, transparent 72%),
+      linear-gradient(180deg, #0d3a44, #06202b 70%);
+    border: 1px solid var(--line); }
+  .lantern .lamp { position: absolute; left: 50%; top: 34%; transform: translate(-50%,-50%);
+    font-size: 150px; filter: drop-shadow(0 0 34px rgba(242,193,78,.85)); }
+  .lantern .shelf { position: absolute; left: 0; right: 0; bottom: 64px; height: 14px; background: #12343e; }
+  .lantern .books { position: absolute; left: 34px; right: 34px; bottom: 78px; display: flex; gap: 7px; align-items: flex-end; }
+  .lantern .books i { flex: 1; border-radius: 3px 3px 0 0; display: block; }
+  .lantern .water { position: absolute; left: 0; right: 0; bottom: 0; height: 52px;
+    background: linear-gradient(180deg, rgba(45,212,191,.45), rgba(8,60,72,.9)); }
+  .lantern .caption { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center;
+    color: #dff7f2; font-size: 17px; letter-spacing: .06em; }
+  .screen-head { padding: 22px 4px 6px; }
+  .screen-head h2 { font-size: 38px; color: #fff7e0; }
+  .screen-head p { color: var(--dim); font-size: 17px; margin-top: 6px; line-height: 1.5; max-width: 860px; }
+  /* ---- map ---- */
+  #mapwrap { position: relative; flex: 1; min-height: 660px; margin-top: 10px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+  #mapwrap svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .node { position: absolute; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: #0e2f39; border: 2px solid #35606b; color: var(--dim); font-size: 21px; z-index: 2; }
+  .node small { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
+  .node.done { border-color: var(--teal); color: var(--teal); background: #0b3a38; }
+  .node.open { border-color: var(--gold); color: #fff3cf; background: #4a3405; cursor: pointer;
+    box-shadow: 0 0 0 5px rgba(242,193,78,.22), 0 0 26px rgba(242,193,78,.45); animation: pulse 1.6s infinite; }
+  .node.open:hover { transform: scale(1.1); }
+  .node.boss { width: 74px; height: 74px; margin: -37px 0 0 -37px; font-size: 32px; border-color: #8a4a52; }
+  .node.boss.open { border-color: var(--red); background: #4a1220; box-shadow: 0 0 0 6px rgba(251,113,133,.25), 0 0 34px rgba(251,113,133,.5); }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 10px rgba(242,193,78,.10), 0 0 30px rgba(242,193,78,.55); } }
+  .legend { display: flex; gap: 22px; flex-wrap: wrap; padding: 14px 6px 0; color: var(--dim); font-size: 15px; }
+  /* ---- battle ---- */
+  #arena { position: relative; flex: 1; min-height: 340px; margin-top: 12px; border-radius: 18px;
+    border: 1px solid var(--line); overflow: hidden;
+    background: radial-gradient(700px 320px at 72% 0%, rgba(251,113,133,.16), transparent 60%),
+      radial-gradient(600px 300px at 12% 100%, rgba(45,212,191,.18), transparent 60%),
+      linear-gradient(180deg, #0b2c36, #061a23 75%); }
+  #arena .floor { position: absolute; left: 0; right: 0; bottom: 0; height: 74px;
+    background: linear-gradient(180deg, rgba(45,212,191,.14), rgba(4,20,29,.95)); border-top: 1px solid rgba(45,212,191,.25); }
+  .hero { position: absolute; left: 74px; bottom: 58px; text-align: center; width: 190px; z-index: 3; }
+  .hero .face { font-size: 104px; filter: drop-shadow(0 10px 22px rgba(0,0,0,.6)); }
+  .hero .name { font-size: 19px; color: #fff7e0; margin-top: 2px; }
+  .enemies { position: absolute; right: 40px; bottom: 58px; display: flex; gap: 34px; z-index: 3; }
+  .enemy { width: 188px; text-align: center; border-radius: 16px; padding: 10px 8px 12px; border: 2px solid transparent; }
+  .enemy.targetable { border-color: var(--gold); cursor: pointer; background: rgba(242,193,78,.10); }
+  .enemy.selected { border-color: rgba(242,193,78,.55); }
+  .enemy .face { font-size: 92px; line-height: 1.1; filter: drop-shadow(0 10px 22px rgba(0,0,0,.65)); }
+  .enemy .name { font-size: 18px; color: #ffe4e6; }
+  .intent { display: inline-block; margin-bottom: 6px; padding: 5px 13px; border-radius: 999px;
+    font-size: 16px; font-weight: bold; background: #4a1220; color: #fecdd3; border: 1px solid #9f2d43; }
+  .intent.buff { background: #3b2c05; color: #fde68a; border-color: #92700c; }
+  .intent.defend { background: #0b3a4a; color: #a5f3fc; border-color: #155e75; }
+  .hpbar { height: 20px; background: #1c1114; border: 1px solid #5b2330; border-radius: 999px; overflow: hidden; position: relative; margin-top: 7px; }
+  .hpbar i { position: absolute; inset: 0; right: auto; background: linear-gradient(90deg, #e11d48, #fb7185); }
+  .hpbar span { position: relative; font-size: 14px; font-weight: bold; color: #fff; line-height: 20px; }
+  .hpbar.hero-hp { border-color: #14532d; background: #0a1a10; }
+  .hpbar.hero-hp i { background: linear-gradient(90deg, #16a34a, #4ade80); }
+  .chips { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 7px; min-height: 26px; }
+  .chip { font-size: 13.5px; padding: 3px 10px; border-radius: 999px; background: #12343e; border: 1px solid var(--line); color: var(--ink); }
+  .chip.block { background: #0b3a4a; border-color: #155e75; color: #a5f3fc; }
+  .chip.bad { background: #3d1420; border-color: #7f1d2e; color: #fecdd3; }
+  .chip.good { background: #3b2c05; border-color: #92700c; color: #fde68a; }
+  #log { position: absolute; left: 22px; top: 16px; max-width: 430px; color: var(--dim);
+    font-size: 15.5px; line-height: 1.55; z-index: 4; }
+  #log b { color: var(--ink); }
+  .float { position: absolute; font-size: 30px; font-weight: bold; color: #fda4af; z-index: 9;
+    text-shadow: 0 2px 8px #000; animation: rise 1s ease-out forwards; pointer-events: none; }
+  @keyframes rise { to { transform: translateY(-58px); opacity: 0; } }
+  /* ---- hand ---- */
+  #handbar { display: flex; align-items: flex-end; gap: 16px; padding: 14px 4px 2px; }
+  #energy { width: 96px; height: 96px; border-radius: 50%; flex: none; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; color: #06202b; font-weight: bold;
+    background: radial-gradient(circle at 35% 30%, #fef3c7, var(--gold) 58%, #b97e14);
+    box-shadow: 0 0 30px rgba(242,193,78,.5); border: 3px solid #fde68a; }
+  #energy .n { font-size: 34px; line-height: 1; } #energy small { font-size: 12px; letter-spacing: .14em; }
+  .pile { width: 84px; flex: none; text-align: center; color: var(--dim); font-size: 14px; }
+  .pile .stack { height: 104px; border-radius: 10px; border: 2px solid var(--line);
+    background: repeating-linear-gradient(135deg, #0e2f39 0 8px, #123a46 8px 16px);
+    display: flex; align-items: center; justify-content: center; font-size: 30px; color: var(--teal); }
+  .pile .stack.discard { color: var(--red); }
+  #hand { flex: 1; display: flex; gap: 12px; justify-content: center; align-items: flex-end; min-height: 218px; }
+  .card { width: 158px; height: 218px; border-radius: 14px; padding: 10px 12px; position: relative;
+    background: linear-gradient(170deg, #fdf6e3, #e8dcc0); color: #26313a; border: 3px solid #8a6d3b;
+    box-shadow: 0 10px 24px rgba(0,0,0,.55); display: flex; flex-direction: column; text-align: left;
+    transition: transform .13s ease; font-family: inherit; }
+  .card:hover:not(:disabled) { transform: translateY(-16px) scale(1.04); z-index: 5; }
+  .card:disabled { filter: grayscale(.65) brightness(.72); cursor: default; }
+  .card.attack { border-color: #b91c1c; background: linear-gradient(170deg, #fff1f2, #f3d9c8); }
+  .card.skill { border-color: #0f766e; background: linear-gradient(170deg, #ecfdf5, #d7ead9); }
+  .card.power { border-color: #7c3aed; background: linear-gradient(170deg, #f5f0ff, #e2d9f7); }
+  .card .cost { position: absolute; top: -13px; left: -13px; width: 42px; height: 42px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fef3c7, var(--gold) 60%, #b97e14); border: 2px solid #fff7e0;
+    color: #2a1a02; font-size: 21px; font-weight: bold; display: flex; align-items: center; justify-content: center; }
+  .card .cname { font-size: 18.5px; font-weight: bold; text-align: center; line-height: 1.15; min-height: 42px;
+    display: flex; align-items: center; justify-content: center; }
+  .card .art { font-size: 46px; text-align: center; padding: 4px 0 2px; }
+  .card .ctype { text-align: center; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: #6b5a35; }
+  .card .ctext { font-size: 15.5px; line-height: 1.38; text-align: center; margin-top: 6px; flex: 1; }
+  .card .key { position: absolute; bottom: 7px; right: 10px; font-size: 12.5px; color: #8a7a55; }
+  .card.picked { outline: 4px solid var(--gold); transform: translateY(-18px); }
+  /* ---- reward / rest / end ---- */
+  .choices { display: flex; gap: 26px; justify-content: center; padding: 30px 0 10px; flex-wrap: wrap; }
+  .choices .card { width: 196px; height: 272px; }
+  .choices .card .cname { font-size: 22px; } .choices .card .art { font-size: 62px; }
+  .choices .card .ctext { font-size: 18px; }
+  .center { text-align: center; padding: 18px 0; }
+  .big-emoji { font-size: 110px; }
+  .decklist { display: flex; flex-wrap: wrap; gap: 9px; justify-content: center; padding: 16px 0; max-width: 980px; margin: 0 auto; }
+  .decklist button { background: #12343e; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 999px; padding: 8px 15px; font-size: 15.5px; }
+  .decklist button:hover:not(:disabled) { border-color: var(--gold); color: #fff3cf; }
+  .decklist button:disabled { opacity: .45; cursor: default; }
+  footer { color: #6e8a83; font-size: 14px; text-align: center; padding-top: 16px; }
+  @media (max-width: 900px) {
+    .cover { grid-template-columns: 1fr; } h1.title { font-size: 52px; }
+    .hero { left: 12px; } .enemies { right: 8px; gap: 10px; } .enemy { width: 150px; }
+    #hand { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hud"></header>
+  <main id="screen"></main>
+  <footer>Keys: <b>1–9</b> play a card · <b>← →</b> choose target · <b>E</b> end turn · <b>Esc</b> cancel · Works offline, no downloads.</footer>
+</div>
+<script>
+"use strict";
+/* Tidebound Reliquary — an original roguelike deckbuilder.
+   You are the lantern-cartographer of a drowned archive: chart a path of
+   flooded rooms, fight the things that nest in the stacks with a deck of
+   ink-and-tide cards, draft new cards after every battle, and face the
+   Keeper of the Last Shelf at the end of the map. */
+const params = new URLSearchParams(location.search);
+const SEED = (parseInt(params.get("seed") || "7", 10) >>> 0) || 7;
+const SHOT = params.get("shot") || "";
+let rngState = SEED;
+function rnd() { // mulberry32 — deterministic for a given ?seed=
+  rngState |= 0; rngState = (rngState + 0x6D2B79F5) | 0;
+  let t = Math.imul(rngState ^ (rngState >>> 15), 1 | rngState);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const ri = (lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
+const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/* ---------------- cards ----------------
+   dmg/block/draw/heal scale up when the card is upgraded (+). */
+const CARDS = {
+  nib:      { name: "Sharpened Nib",   type: "attack", cost: 1, art: "🖋️", dmg: 6 },
+  splash:   { name: "Ink Splash",      type: "attack", cost: 1, art: "💦", dmg: 4, vuln: 2 },
+  tidecut:  { name: "Tide Cut",        type: "attack", cost: 2, art: "🌊", dmg: 11 },
+  double:   { name: "Double Entry",    type: "attack", cost: 1, art: "✒️", dmg: 4, hits: 2 },
+  blot:     { name: "Blot Out",        type: "attack", cost: 2, art: "⬛", dmg: 8, weak: 2 },
+  ledger:   { name: "Heavy Ledger",    type: "attack", cost: 3, art: "📕", dmg: 20 },
+  rip:      { name: "Rip the Page",    type: "attack", cost: 0, art: "📄", dmg: 3, draw: 1 },
+  drown:    { name: "Drown in Footnotes", type: "attack", cost: 2, art: "📚", dmg: 7, poison: 4 },
+  margin:   { name: "Margin Guard",    type: "skill",  cost: 1, art: "🛡️", block: 6 },
+  bookmark: { name: "Bookmark",        type: "skill",  cost: 1, art: "🔖", block: 4, draw: 1 },
+  wax:      { name: "Wax Seal",        type: "skill",  cost: 2, art: "🕯️", block: 13 },
+  footnote: { name: "Footnote",        type: "skill",  cost: 0, art: "🔍", draw: 2, exhaust: true },
+  lantern:  { name: "Raise Lantern",   type: "skill",  cost: 1, art: "🏮", energy: 1, draw: 1 },
+  binding:  { name: "Iron Binding",    type: "skill",  cost: 1, art: "⛓️", block: 5, weak: 1, target: true },
+  gild:     { name: "Gild the Edge",   type: "skill",  cost: 1, art: "✨", heal: 5, block: 3 },
+  undertow: { name: "Undertow",        type: "skill",  cost: 1, art: "🌀", weak: 2, vuln: 1, target: true },
+  resolve:  { name: "Cartographer's Resolve", type: "power", cost: 2, art: "🧭", str: 2 },
+  tideheart:{ name: "Tideheart",       type: "power",  cost: 1, art: "💙", blockPerTurn: 3 },
+  inkwell:  { name: "Endless Inkwell", type: "power",  cost: 2, art: "🫙", drawPerTurn: 1 },
+  storm:    { name: "Catalogue Storm", type: "attack", cost: 3, art: "🌪️", dmg: 6, all: true, hits: 2 },
+  anchor:   { name: "Drop Anchor",     type: "attack", cost: 2, art: "⚓", dmg: 9, block: 6 },
+  siren:    { name: "Siren's Index",   type: "skill",  cost: 2, art: "🐚", draw: 3 },
+  quill:    { name: "Storm Quill",     type: "attack", cost: 1, art: "🪶", dmg: 5, draw: 1 },
+  abyss:    { name: "Abyssal Folio",   type: "attack", cost: 3, art: "🦑", dmg: 16, vuln: 2 },
+};
+const POOL = Object.keys(CARDS).filter((id) => !["nib", "margin"].includes(id));
+function cardText(id, up) {
+  const c = CARDS[id], parts = [];
+  const dmg = c.dmg ? c.dmg + (up ? 3 : 0) : 0;
+  if (c.dmg) parts.push(`Deal ${dmg} damage${c.hits ? ` ${c.hits} times` : ""}${c.all ? " to ALL enemies" : ""}.`);
+  if (c.block) parts.push(`Gain ${c.block + (up ? 3 : 0)} Block.`);
+  if (c.vuln) parts.push(`Apply ${c.vuln + (up ? 1 : 0)} Vulnerable.`);
+  if (c.weak) parts.push(`Apply ${c.weak + (up ? 1 : 0)} Weak.`);
+  if (c.poison) parts.push(`Apply ${c.poison + (up ? 2 : 0)} Silt (poison).`);
+  if (c.draw) parts.push(`Draw ${c.draw} card${c.draw > 1 ? "s" : ""}.`);
+  if (c.energy) parts.push(`Gain ${c.energy} Energy.`);
+  if (c.heal) parts.push(`Heal ${c.heal + (up ? 3 : 0)} HP.`);
+  if (c.str) parts.push(`Gain ${c.str + (up ? 1 : 0)} Strength.`);
+  if (c.blockPerTurn) parts.push(`At turn start, gain ${c.blockPerTurn + (up ? 2 : 0)} Block.`);
+  if (c.drawPerTurn) parts.push(`At turn start, draw ${c.drawPerTurn + (up ? 1 : 0)} extra card${up ? "s" : ""}.`);
+  if (c.exhaust) parts.push("Exhaust.");
+  return parts.join(" ");
+}
+const needsTarget = (id) => CARDS[id].type === "attack" && !CARDS[id].all || !!CARDS[id].target;
+
+/* ---------------- enemies ---------------- */
+const FOES = {
+  imp:     { name: "Ink Imp",            face: "👺", hp: [24, 30], moves: [["atk", 6], ["atk", 7], ["buff", 2]] },
+  wraith:  { name: "Paper Wraith",       face: "👻", hp: [26, 34], moves: [["atk", 8], ["debuff", 1], ["atk", 6]] },
+  crab:    { name: "Shelf Crab",         face: "🦀", hp: [34, 42], moves: [["def", 9], ["atk", 9], ["atk", 11]] },
+  eel:     { name: "Index Eel",          face: "🐍", hp: [28, 36], moves: [["atk", 5], ["atk", 5], ["atk", 12]] },
+  moth:    { name: "Dust Moth",          face: "🦋", hp: [20, 26], moves: [["debuff", 1], ["atk", 7], ["atk", 7]] },
+  golem:   { name: "Catalogue Golem",    face: "🗿", hp: [52, 60], moves: [["atk", 12], ["def", 12], ["atk", 15]], elite: true },
+  admiral: { name: "The Drowned Admiral", face: "💀", hp: [58, 66], moves: [["atk", 10], ["buff", 3], ["atk", 14]], elite: true },
+  keeper:  { name: "Keeper of the Last Shelf", face: "🐙", hp: [105, 105], moves: [["atk", 13], ["debuff", 1], ["atk", 9], ["buff", 3], ["atk", 18]], boss: true },
+};
+function makeFoe(id, floor) {
+  const f = FOES[id], hp = ri(f.hp[0], f.hp[1]) + (f.boss ? 0 : floor);
+  return { id, name: f.name, face: f.face, hp, maxHp: hp, block: 0, str: 0, vuln: 0, weak: 0, silt: 0,
+           moves: f.moves, moveIdx: ri(0, f.moves.length - 1), elite: !!f.elite, boss: !!f.boss };
+}
+function intentOf(e) {
+  const [kind, n] = e.moves[e.moveIdx % e.moves.length];
+  if (kind === "atk") return { kind, n: Math.max(1, Math.floor((n + e.str) * (e.weak > 0 ? 0.75 : 1))), label: `⚔️ Attacks for ${Math.max(1, Math.floor((n + e.str) * (e.weak > 0 ? 0.75 : 1)))}`, cls: "" };
+  if (kind === "def") return { kind, n, label: `🛡️ Gains ${n} Block`, cls: "defend" };
+  if (kind === "buff") return { kind, n, label: `⬆️ Gains ${n} Strength`, cls: "buff" };
+  return { kind, n, label: "🌫️ Applies Weak", cls: "buff" };
+}
+
+/* ---------------- run state ---------------- */
+const FLOORS = 9;
+let G = null;
+function newRun() {
+  rngState = SEED;
+  const deck = [];
+  for (let i = 0; i < 5; i++) deck.push({ id: "nib", up: false });
+  for (let i = 0; i < 4; i++) deck.push({ id: "margin", up: false });
+  deck.push({ id: "splash", up: false }, { id: "bookmark", up: false });
+  G = { screen: "map", hp: 72, maxHp: 72, gold: 40, deck, relics: [], floor: 0, nodeId: null,
+        map: buildMap(), battle: null, reward: null, log: [], kills: 0, cardsPlayed: 0 };
+}
+function buildMap() {
+  // Rows of rooms; each node links to 1-2 nodes on the next row. Boss on top.
+  const rows = [];
+  for (let f = 0; f < FLOORS; f++) {
+    const count = f === 0 ? 3 : ri(2, 4), row = [];
+    for (let i = 0; i < count; i++) {
+      let kind = "battle";
+      if (f === 3 || f === 6) kind = pick(["elite", "battle", "battle"]);
+      else if (f === 4) kind = pick(["rest", "battle", "cache"]);
+      else if (f === 7) kind = pick(["rest", "elite", "cache"]);
+      else if (f > 0) kind = pick(["battle", "battle", "battle", "cache", "rest"]);
+      row.push({ id: `f${f}n${i}`, floor: f, slot: i, kind, next: [], done: false });
+    }
+    rows.push(row);
+  }
+  rows.push([{ id: "boss", floor: FLOORS, slot: 0, kind: "boss", next: [], done: false }]);
+  for (let f = 0; f < FLOORS; f++) {
+    const cur = rows[f], nxt = rows[f + 1];
+    cur.forEach((node, i) => {
+      const frac = cur.length === 1 ? 0.5 : i / (cur.length - 1);
+      const sorted = [...nxt].sort((a, b) => Math.abs(slotFrac(a, nxt) - frac) - Math.abs(slotFrac(b, nxt) - frac));
+      node.next = [sorted[0].id];
+      if (sorted[1] && rnd() < 0.55) node.next.push(sorted[1].id);
+    });
+    // guarantee every next-row node is reachable from somewhere
+    nxt.forEach((node) => {
+      if (!cur.some((c) => c.next.includes(node.id)))
+        pick(cur).next.push(node.id);
+    });
+    cur.forEach((c) => { c.next = [...new Set(c.next)]; });
+  }
+  return rows;
+}
+const slotFrac = (node, row) => row.length === 1 ? 0.5 : node.slot / (row.length - 1);
+const nodeById = (id) => G.map.flat().find((n) => n.id === id);
+function openNodes() {
+  if (!G.nodeId) return G.map[0];
+  return nodeById(G.nodeId).next.map(nodeById).filter((n) => !n.done);
+}
+
+/* ---------------- battle ---------------- */
+function startBattle(kind) {
+  const f = G.floor;
+  let foes;
+  if (kind === "boss") foes = [makeFoe("keeper", f)];
+  else if (kind === "elite") foes = [makeFoe(pick(["golem", "admiral"]), f)];
+  else {
+    const pool = ["imp", "wraith", "crab", "eel", "moth"];
+    foes = f < 2 ? [makeFoe(pick(pool.slice(0, 3)), f)]
+                 : shuffle([makeFoe(pick(pool), f), makeFoe(pick(pool), f)]);
+    if (f >= 6 && rnd() < 0.4) foes.push(makeFoe(pick(pool), f));
+  }
+  G.battle = { kind, foes, draw: shuffle(G.deck.map((c) => ({ ...c }))), hand: [], discard: [],
+               exhaust: [], energy: 3, maxEnergy: 3, block: 0, str: 0, weak: 0, vuln: 0,
+               blockPerTurn: 0, drawPerTurn: 0, turn: 0, target: 0, picked: -1, over: false };
+  G.log = [`<b>${kind === "boss" ? "The Keeper of the Last Shelf" : kind === "elite" ? "An elite guardian" : "Something stirs in the stacks"}!</b> Read the intent above each enemy, then play your hand.`];
+  G.screen = "battle";
+  startTurn(true);
+}
+function drawCards(n) {
+  const B = G.battle;
+  for (let i = 0; i < n; i++) {
+    if (B.hand.length >= 10) return;
+    if (!B.draw.length) { if (!B.discard.length) return; B.draw = shuffle(B.discard); B.discard = []; }
+    B.hand.push(B.draw.pop());
+  }
+}
+function startTurn(first) {
+  const B = G.battle;
+  B.turn++; B.energy = B.maxEnergy; B.picked = -1;
+  if (!first) B.block = 0;
+  if (B.blockPerTurn) B.block += B.blockPerTurn;
+  drawCards(5 + B.drawPerTurn);
+  if (B.weak > 0) B.weak--;
+  if (B.vuln > 0) B.vuln--;
+  render();
+}
+function hurtFoe(e, raw) {
+  let dmg = raw;
+  if (e.vuln > 0) dmg = Math.floor(dmg * 1.5);
+  const blocked = Math.min(e.block, dmg); e.block -= blocked; dmg -= blocked;
+  e.hp -= dmg;
+  return dmg;
+}
+function playCard(handIdx, targetIdx) {
+  const B = G.battle; if (!B || B.over) return;
+  const card = B.hand[handIdx]; if (!card) return;
+  const c = CARDS[card.id];
+  if (c.cost > B.energy) { flash(`Not enough Energy for ${c.name}.`); return; }
+  const alive = B.foes.filter((e) => e.hp > 0);
+  if (needsTarget(card.id) && alive.length > 1 && targetIdx === undefined) {
+    B.picked = handIdx; render(); return; // wait for a target click / arrow keys
+  }
+  B.energy -= c.cost; B.hand.splice(handIdx, 1); B.picked = -1; G.cardsPlayed++;
+  const up = card.up;
+  const target = targetIdx !== undefined ? B.foes[targetIdx] : (alive[0] || B.foes[0]);
+  const hits = c.hits || 1;
+  if (c.dmg) {
+    const targets = c.all ? B.foes.filter((e) => e.hp > 0) : [target];
+    const base = c.dmg + (up ? 3 : 0) + B.str;
+    const swung = B.weak > 0 ? Math.floor(base * 0.75) : base; // Weak fogs your aim too
+    for (const e of targets) for (let h = 0; h < hits; h++)
+      if (e.hp > 0) { const dealt = hurtFoe(e, swung); floatOver(e, `-${dealt}`); }
+  }
+  if (c.vuln && target) target.vuln += c.vuln + (up ? 1 : 0);
+  if (c.weak && target) target.weak += c.weak + (up ? 1 : 0);
+  if (c.poison && target) target.silt += c.poison + (up ? 2 : 0);
+  if (c.block) B.block += c.block + (up ? 3 : 0);
+  if (c.heal) G.hp = Math.min(G.maxHp, G.hp + c.heal + (up ? 3 : 0));
+  if (c.str) B.str += c.str + (up ? 1 : 0);
+  if (c.blockPerTurn) B.blockPerTurn += c.blockPerTurn + (up ? 2 : 0);
+  if (c.drawPerTurn) B.drawPerTurn += c.drawPerTurn + (up ? 1 : 0);
+  if (c.energy) B.energy += c.energy;
+  if (c.draw) drawCards(c.draw);
+  (c.exhaust || c.type === "power" ? B.exhaust : B.discard).push(card);
+  if (c.dmg) sfx.hit(); else sfx.card();
+  G.log = [`Played <b>${esc(c.name)}${up ? "+" : ""}</b>.`];
+  if (checkBattleEnd()) return;
+  render();
+}
+function endTurn() {
+  const B = G.battle; if (!B || B.over) return;
+  B.discard.push(...B.hand); B.hand = []; B.picked = -1;
+  for (const e of B.foes) {
+    if (e.hp <= 0) continue;
+    if (e.silt > 0) { e.hp -= e.silt; floatOver(e, `-${e.silt} silt`); e.silt = Math.max(0, e.silt - 1); if (e.hp <= 0) continue; }
+    const it = intentOf(e);
+    if (it.kind === "atk") {
+      let dmg = it.n; if (G.battle.vuln > 0) dmg = Math.floor(dmg * 1.5);
+      const blocked = Math.min(B.block, dmg); B.block -= blocked; dmg -= blocked;
+      G.hp -= dmg;
+      if (dmg > 0) sfx.hurt();
+      G.log = [`<b>${esc(e.name)}</b> hits you for <b>${dmg}</b>${blocked ? ` (${blocked} blocked)` : ""}.`];
+    } else if (it.kind === "def") { e.block += it.n; G.log = [`<b>${esc(e.name)}</b> gains ${it.n} Block.`]; }
+    else if (it.kind === "buff") { e.str += it.n; G.log = [`<b>${esc(e.name)}</b> gains ${it.n} Strength.`]; }
+    else { B.weak += 2; G.log = [`<b>${esc(e.name)}</b> fogs your lantern — you are Weak.`]; }
+    e.moveIdx++;
+    if (e.vuln > 0) e.vuln--;
+    if (e.weak > 0) e.weak--;
+    e.block = it.kind === "def" ? e.block : 0;
+    if (G.hp <= 0) break;
+  }
+  if (checkBattleEnd()) return;
+  startTurn(false);
+}
+function checkBattleEnd() {
+  const B = G.battle;
+  if (G.hp <= 0) { G.hp = 0; B.over = true; G.screen = "lose"; render(); return true; }
+  if (B.foes.every((e) => e.hp <= 0)) {
+    B.over = true; G.kills += B.foes.length;
+    const node = nodeById(G.nodeId); node.done = true;
+    sfx.win();
+    if (B.kind === "boss") { G.screen = "win"; render(); return true; }
+    const gold = B.kind === "elite" ? ri(35, 55) : ri(12, 26);
+    G.gold += gold;
+    const choices = shuffle([...POOL]).slice(0, 3).map((id) => ({ id, up: rnd() < 0.18 }));
+    G.reward = { gold, choices, elite: B.kind === "elite" };
+    G.screen = "reward"; render(); return true;
+  }
+  return false;
+}
+function flash(msg) { G.log = [esc(msg)]; render(); }
+/* Tiny original sound effects, synthesized live — no audio files, no network. */
+let audioCtx = null;
+function blip(freq, dur = 0.09, type = "triangle", gain = 0.05) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(gain, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+    o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch { /* sound is decoration; never break the game for it */ }
+}
+const sfx = {
+  card: () => blip(660, 0.08),
+  hit: () => blip(180, 0.12, "sawtooth", 0.04),
+  hurt: () => blip(110, 0.18, "sawtooth", 0.05),
+  win: () => [523, 659, 784].forEach((f, i) => setTimeout(() => blip(f, 0.16), i * 110)),
+};
+function floatOver(foe, text) {
+  const el = document.querySelector(`[data-foe="${CSS.escape(foe.name)}"]`);
+  if (!el) return;
+  const s = document.createElement("span"); s.className = "float"; s.textContent = text;
+  const r = el.getBoundingClientRect(), a = document.getElementById("arena").getBoundingClientRect();
+  s.style.left = (r.left - a.left + r.width / 2 - 20) + "px"; s.style.top = (r.top - a.top + 30) + "px";
+  document.getElementById("arena").appendChild(s);
+  setTimeout(() => s.remove(), 1050);
+}
+
+/* ---------------- map actions ---------------- */
+function enterNode(id) {
+  const node = nodeById(id);
+  if (!openNodes().some((n) => n.id === id)) return;
+  G.nodeId = id; G.floor = node.floor;
+  if (node.kind === "battle" || node.kind === "elite" || node.kind === "boss") startBattle(node.kind);
+  else if (node.kind === "rest") { G.screen = "rest"; render(); }
+  else { // cache
+    node.done = true;
+    const gold = ri(25, 45); G.gold += gold;
+    const card = { id: pick(POOL), up: false }; G.deck.push(card);
+    G.reward = { gold, choices: [], cacheCard: card };
+    G.screen = "reward"; render();
+  }
+}
+function afterReward(card) {
+  if (card) G.deck.push(card);
+  G.reward = null; G.battle = null; G.screen = "map"; render();
+}
+
+/* ---------------- rendering ---------------- */
+const $screen = document.getElementById("screen"), $hud = document.getElementById("hud");
+function renderHud() {
+  if (!G) { $hud.innerHTML = `<span class="brand">🏮 Tidebound Reliquary</span><span class="spacer"></span><span class="stat">a roguelike deckbuilder</span>`; return; }
+  $hud.innerHTML = `<span class="brand">🏮 Tidebound Reliquary</span>
+    <span class="stat"><span class="heart">♥</span> <b>${G.hp}/${G.maxHp}</b> HP</span>
+    <span class="stat"><span class="coin">●</span> <b>${G.gold}</b> gold</span>
+    <span class="stat">🂠 Deck <b>${G.deck.length}</b> cards</span>
+    <span class="stat">Floor <b>${Math.min(G.floor + 1, FLOORS + 1)}/${FLOORS + 1}</b></span>
+    <span class="spacer"></span>
+    <button class="btn ghost" id="hud-deck">View deck</button>
+    <button class="btn ghost" id="hud-new">New run</button>`;
+  document.getElementById("hud-new").onclick = () => { newRun(); render(); };
+  document.getElementById("hud-deck").onclick = () => { G.screen = "deck"; render(); };
+}
+function cardHtml(card, opts = {}) {
+  const c = CARDS[card.id];
+  const tag = opts.button ? "button" : "div";
+  const dis = opts.disabled ? " disabled" : "";
+  const cls = `card ${c.type}${opts.picked ? " picked" : ""}`;
+  const data = opts.data ? ` ${opts.data}` : "";
+  return `<${tag} class="${cls}"${data}${dis}>
+    <span class="cost">${c.cost}</span>
+    <div class="cname">${esc(c.name)}${card.up ? "+" : ""}</div>
+    <div class="art">${c.art}</div>
+    <div class="ctype">${c.type}</div>
+    <div class="ctext">${esc(cardText(card.id, card.up))}</div>
+    ${opts.key ? `<span class="key">[${opts.key}]</span>` : ""}
+  </${tag}>`;
+}
+function chipsHtml(o, isHero) {
+  const chips = [];
+  if (o.block > 0) chips.push(`<span class="chip block">🛡️ ${o.block} Block</span>`);
+  if (o.str > 0) chips.push(`<span class="chip good">💪 ${o.str} Strength</span>`);
+  if (o.vuln > 0) chips.push(`<span class="chip bad">🎯 ${o.vuln} Vulnerable</span>`);
+  if (o.weak > 0) chips.push(`<span class="chip bad">🌫️ ${o.weak} Weak</span>`);
+  if (!isHero && o.silt > 0) chips.push(`<span class="chip bad">🟤 ${o.silt} Silt</span>`);
+  return `<div class="chips">${chips.join("")}</div>`;
+}
+function render() {
+  renderHud();
+  if (!G || G.screen === "cover") return renderCover();
+  ({ map: renderMap, battle: renderBattle, reward: renderReward, rest: renderRest,
+     deck: renderDeck, win: () => renderEnd(true), lose: () => renderEnd(false) }[G.screen] || renderMap)();
+}
+function renderCover() {
+  const books = ["#b91c1c","#0f766e","#b45309","#1d4ed8","#7c3aed","#be185d","#15803d","#a16207","#0e7490","#9d174d","#166534","#854d0e"]
+    .map((col, i) => `<i style="background:${col};height:${86 + ((i * 37) % 54)}px"></i>`).join("");
+  $screen.innerHTML = `<div class="cover">
+    <div>
+      <h1 class="title">Tidebound<br><span class="tide">Reliquary</span></h1>
+      <p class="subtitle" style="margin-top:18px">The archive drowned a century ago, but its catalogue
+      still bites. Chart a path through flooded rooms, fight what nests in the stacks with a deck of
+      ink-and-tide cards, and take the Last Shelf from its Keeper.</p>
+      <div class="cta">
+        <button class="btn" id="start">🏮 Begin the descent</button>
+        <span class="stat">Seed <b>${SEED}</b> · add <b>?seed=42</b> for a new map</span>
+      </div>
+      <div class="howto">
+        <b>How to play:</b> pick a glowing room on the map. In battle you have <b>3 Energy</b> each turn —
+        click cards (or press <b>1–9</b>) to play them, read each enemy's <b>intent</b> above its head,
+        and press <b>E</b> to end your turn. Win battles to draft <b>1 of 3 new cards</b> into your deck.
+        Rest rooms heal or upgrade a card. Reach the top room and defeat the <b>Keeper of the Last Shelf</b> — if your HP hits 0, the tide keeps you.
+      </div>
+    </div>
+    <div class="lantern"><div class="lamp">🏮</div><div class="books">${books}</div>
+      <div class="shelf"></div><div class="water"></div>
+      <div class="caption">EVERY ROOM ENDS THE RUN — OR EXTENDS IT</div></div>
+  </div>`;
+  document.getElementById("start").onclick = () => { newRun(); render(); };
+}
+const NODE_ICON = { battle: ["⚔️", "Battle"], elite: ["👑", "Elite"], rest: ["🔥", "Rest"], cache: ["🎁", "Cache"], boss: ["🐙", "BOSS"] };
+function nodePos(node, row) {
+  const x = row.length === 1 ? 50 : 14 + slotFrac(node, row) * 72;
+  const y = 92 - (node.floor / FLOORS) * 84;
+  return [x, y];
+}
+function renderMap() {
+  const open = openNodes().map((n) => n.id);
+  let lines = "", nodes = "";
+  for (const row of G.map) for (const node of row) {
+    const [x, y] = nodePos(node, row);
+    for (const nid of node.next) {
+      const t = nodeById(nid), [tx, ty] = nodePos(t, G.map[t.floor]);
+      const lit = node.done && open.includes(nid);
+      lines += `<line x1="${x}%" y1="${y}%" x2="${tx}%" y2="${ty}%" stroke="${lit ? "#f2c14e" : "#35606b"}" stroke-width="${lit ? 4 : 2.5}" stroke-dasharray="7 6"/>`;
+    }
+    const [icon, label] = NODE_ICON[node.kind];
+    const cls = node.done ? "done" : open.includes(node.id) ? "open" : "";
+    nodes += `<button class="node ${node.kind} ${cls}" data-node="${node.id}" ${open.includes(node.id) ? "" : "disabled"}
+      style="left:${x}%;top:${y}%" title="${label} — floor ${node.floor + 1}">${node.done ? "✓" : icon}<small>${label}</small></button>`;
+  }
+  $screen.innerHTML = `<div class="screen-head"><h2>Chart the flooded stacks</h2>
+    <p>Your lantern lights the rooms you can reach — click a <b style="color:var(--gold)">glowing room</b> to enter.
+    Battles draft new cards, elites guard richer rewards, rest rooms mend you, caches hide gold.
+    The run ends at the top: the <b>Keeper of the Last Shelf</b>.</p></div>
+    <div id="mapwrap"><svg preserveAspectRatio="none">${lines}</svg>${nodes}</div>
+    <div class="legend"><span>⚔️ Battle — draft a card</span><span>👑 Elite — hard fight, rich reward</span>
+    <span>🔥 Rest — heal or upgrade</span><span>🎁 Cache — gold + a card</span><span>🐙 Boss — end of the run</span></div>`;
+  $screen.querySelectorAll("[data-node]").forEach((b) => b.onclick = () => enterNode(b.dataset.node));
+}
+function renderBattle() {
+  const B = G.battle, alive = B.foes.filter((e) => e.hp > 0);
+  const foes = B.foes.map((e, i) => {
+    if (e.hp <= 0) return `<div class="enemy" style="opacity:.35"><div class="face">💨</div><div class="name">${esc(e.name)}</div><div class="chips"><span class="chip">defeated</span></div></div>`;
+    const it = intentOf(e);
+    const targetable = B.picked >= 0;
+    return `<div class="enemy ${targetable ? "targetable" : ""} ${B.target === i ? "selected" : ""}" data-foe="${esc(e.name)}" data-idx="${i}">
+      <div class="intent ${it.cls}">${it.label}</div>
+      <div class="face">${e.face}</div>
+      <div class="name">${esc(e.name)}${e.elite ? " 👑" : ""}</div>
+      <div class="hpbar"><i style="width:${Math.max(0, e.hp / e.maxHp * 100)}%"></i><span>${e.hp} / ${e.maxHp} HP</span></div>
+      ${chipsHtml(e, false)}</div>`;
+  }).join("");
+  const hand = B.hand.map((card, i) => cardHtml(card, {
+    button: true, key: i + 1, data: `data-hand="${i}"`,
+    disabled: CARDS[card.id].cost > B.energy, picked: B.picked === i,
+  })).join("");
+  $screen.innerHTML = `<div id="arena"><div class="floor"></div>
+      <div id="log">${G.log.join("<br>")}${B.picked >= 0 ? "<br><b>Choose a target</b> — click an enemy (Esc to cancel)." : ""}</div>
+      <div class="hero"><div class="face">🧑‍🎨</div><div class="name">Lantern-Cartographer</div>
+        <div class="hpbar hero-hp"><i style="width:${Math.max(0, G.hp / G.maxHp * 100)}%"></i><span>${G.hp} / ${G.maxHp} HP</span></div>
+        ${chipsHtml(B, true)}</div>
+      <div class="enemies">${foes}</div>
+    </div>
+    <div id="handbar">
+      <div id="energy"><span class="n">${B.energy}/${B.maxEnergy}</span><small>ENERGY</small></div>
+      <div class="pile"><div class="stack">🂠</div>Draw pile<br><b>${B.draw.length}</b></div>
+      <div id="hand">${hand || `<p class="stat">Your hand is empty — end the turn.</p>`}</div>
+      <div class="pile"><div class="stack discard">🗑️</div>Discard<br><b>${B.discard.length}</b></div>
+      <button class="btn" id="endturn">End turn ⏎<br><small>Turn ${B.turn} · ${alive.length} foe${alive.length === 1 ? "" : "s"} left</small></button>
+    </div>`;
+  $screen.querySelectorAll("[data-hand]").forEach((b) => b.onclick = () => playCard(+b.dataset.hand));
+  $screen.querySelectorAll(".enemy[data-idx]").forEach((el) => el.onclick = () => {
+    const idx = +el.dataset.idx; B.target = idx;
+    if (B.picked >= 0) playCard(B.picked, idx); else render();
+  });
+  document.getElementById("endturn").onclick = endTurn;
+}
+function renderReward() {
+  const R = G.reward;
+  if (R.cacheCard) {
+    $screen.innerHTML = `<div class="screen-head center"><div class="big-emoji">🎁</div>
+      <h2>A waterproof cache!</h2><p style="margin:8px auto">Inside: <b style="color:var(--gold)">${R.gold} gold</b> and a card for your deck.</p></div>
+      <div class="choices">${cardHtml(R.cacheCard)}</div>
+      <div class="center"><button class="btn" id="take">Take it and return to the map</button></div>`;
+    document.getElementById("take").onclick = () => afterReward(null);
+    return;
+  }
+  $screen.innerHTML = `<div class="screen-head center"><div class="big-emoji">${R.elite ? "👑" : "🏆"}</div>
+    <h2>${R.elite ? "Elite defeated!" : "Victory!"}</h2>
+    <p style="margin:8px auto">You loot <b style="color:var(--gold)">${R.gold} gold</b>. Draft <b>one card</b> into your deck — deckbuilding is how the next rooms get easier — or skip to keep the deck lean.</p></div>
+    <div class="choices">${R.choices.map((c, i) => cardHtml(c, { button: true, data: `data-choice="${i}"` })).join("")}</div>
+    <div class="center"><button class="btn ghost" id="skip">Skip — take only the gold</button></div>`;
+  $screen.querySelectorAll("[data-choice]").forEach((b) => b.onclick = () => afterReward(R.choices[+b.dataset.choice]));
+  document.getElementById("skip").onclick = () => afterReward(null);
+}
+function renderRest() {
+  const heal = Math.floor(G.maxHp * 0.3);
+  const upgradable = G.deck.map((c, i) => ({ c, i })).filter(({ c }) => !c.up);
+  $screen.innerHTML = `<div class="screen-head center"><div class="big-emoji">🔥</div>
+    <h2>A dry reading nook</h2>
+    <p style="margin:8px auto">The lantern steadies. Rest to heal <b>${heal} HP</b>, or stay up
+    annotating one card to upgrade it permanently (+ damage / + Block).</p></div>
+    <div class="center"><button class="btn" id="heal">Rest — heal ${heal} HP (now ${G.hp}/${G.maxHp})</button></div>
+    <div class="decklist">${upgradable.map(({ c, i }) =>
+      `<button data-up="${i}" title="${esc(cardText(c.id, true))}">⬆️ ${esc(CARDS[c.id].name)} → +</button>`).join("")}</div>`;
+  const finish = () => { nodeById(G.nodeId).done = true; G.screen = "map"; render(); };
+  document.getElementById("heal").onclick = () => { G.hp = Math.min(G.maxHp, G.hp + heal); finish(); };
+  $screen.querySelectorAll("[data-up]").forEach((b) => b.onclick = () => { G.deck[+b.dataset.up].up = true; finish(); });
+}
+function renderDeck() {
+  const counts = {};
+  for (const c of G.deck) { const k = c.id + (c.up ? "+" : ""); counts[k] = (counts[k] || 0) + 1; }
+  $screen.innerHTML = `<div class="screen-head center"><h2>Your deck — ${G.deck.length} cards</h2>
+    <p style="margin:8px auto">Every battle drafts one more. A lean deck draws its best cards more often.</p></div>
+    <div class="choices" style="gap:16px">${Object.entries(counts).map(([k, n]) => {
+      const up = k.endsWith("+"), id = up ? k.slice(0, -1) : k;
+      return `<div>${cardHtml({ id, up })}<p class="center" style="padding:6px 0">× ${n}</p></div>`;
+    }).join("")}</div>
+    <div class="center"><button class="btn" id="back">Back</button></div>`;
+  document.getElementById("back").onclick = () => { G.screen = G.battle && !G.battle.over ? "battle" : "map"; render(); };
+}
+function renderEnd(won) {
+  $screen.innerHTML = `<div class="center" style="padding-top:56px">
+    <div class="big-emoji">${won ? "🏆" : "🌊"}</div>
+    <h1 class="title" style="font-size:58px">${won ? "The Last Shelf is yours!" : "The tide keeps you…"}</h1>
+    <p class="subtitle" style="margin:18px auto">${won
+      ? "The Keeper folds itself into a bookmark. The Reliquary's catalogue is yours to rewrite — until the water rises again."
+      : "Your lantern gutters out between the stacks. Somewhere below, a new cartographer is already sharpening a nib."}</p>
+    <p class="stat" style="font-size:19px">Floors charted <b>${Math.min(G.floor + 1, FLOORS + 1)}/${FLOORS + 1}</b> ·
+      Foes defeated <b>${G.kills}</b> · Cards played <b>${G.cardsPlayed}</b> ·
+      Deck <b>${G.deck.length}</b> cards · Gold <b>${G.gold}</b></p>
+    <div class="center"><button class="btn" id="again">🏮 New run (seed ${SEED})</button>
+    <button class="btn ghost" id="again2">New run, new seed</button></div></div>`;
+  document.getElementById("again").onclick = () => { newRun(); render(); };
+  document.getElementById("again2").onclick = () => {
+    const u = new URL(location.href); u.searchParams.set("seed", String(ri(1, 99999))); location.href = u.href;
+  };
+}
+
+/* ---------------- keyboard ---------------- */
+document.addEventListener("keydown", (ev) => {
+  if (!G) { if (ev.key === "Enter" || ev.key === " ") { newRun(); render(); } return; }
+  if (G.screen === "battle" && G.battle && !G.battle.over) {
+    const B = G.battle;
+    if (ev.key >= "1" && ev.key <= "9") { const i = +ev.key - 1; if (B.hand[i]) playCard(i, B.picked === i ? B.target : undefined); }
+    else if (ev.key === "e" || ev.key === "E" || ev.key === " ") { ev.preventDefault(); endTurn(); }
+    else if (ev.key === "Escape") { B.picked = -1; render(); }
+    else if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
+      const aliveIdx = B.foes.map((e, i) => e.hp > 0 ? i : -1).filter((i) => i >= 0);
+      const cur = aliveIdx.indexOf(B.target);
+      B.target = aliveIdx[(cur + (ev.key === "ArrowRight" ? 1 : aliveIdx.length - 1)) % aliveIdx.length];
+      render();
+    }
+  } else if (ev.key === "Enter" && G.screen === "map") {
+    const open = openNodes(); if (open.length) enterNode(open[0].id);
+  }
+});
+
+/* ---------------- screenshot staging (?shot=…&seed=7) ---------------- */
+function stageShot() {
+  if (!SHOT) { render(); return; }
+  newRun();
+  if (SHOT === "cover") { G = null; render(); return; }
+  if (SHOT === "map") {
+    // chart three floors so the path, done rooms and the boss all read clearly
+    let node = G.map[0][1]; node.done = true; G.nodeId = node.id;
+    for (let f = 1; f <= 2; f++) { node = nodeById(node.next[0]); node.done = true; G.nodeId = node.id; }
+    G.floor = 2; G.hp = 58; G.gold = 96;
+    G.deck.push({ id: "tidecut", up: true }, { id: "wax", up: false }, { id: "resolve", up: false });
+    G.screen = "map"; render(); return;
+  }
+  if (SHOT === "battle") {
+    G.floor = 4; G.hp = 54; G.gold = 96;
+    G.deck.push({ id: "tidecut", up: true }, { id: "wax", up: false }, { id: "resolve", up: false }, { id: "storm", up: false });
+    G.nodeId = G.map[4][0].id;
+    startBattle("battle");
+    const B = G.battle;
+    B.foes = [makeFoe("crab", 4), makeFoe("wraith", 4)];
+    B.foes[0].hp = 31; B.foes[0].moveIdx = 2;               // intent: attacks for 11
+    B.foes[1].hp = 22; B.foes[1].vuln = 2; B.foes[1].moveIdx = 0; // intent: attacks for 8
+    B.hand = [{ id: "tidecut", up: true }, { id: "margin", up: false }, { id: "splash", up: false },
+              { id: "bookmark", up: false }, { id: "nib", up: false }];
+    B.draw = G.deck.slice(0, 7); B.discard = G.deck.slice(7, 10);
+    B.energy = 3; B.block = 6; B.turn = 3;
+    G.log = ["<b>Shelf Crab</b> and <b>Paper Wraith</b> block the aisle. Read their intents, then play your hand."];
+    render(); return;
+  }
+  if (SHOT === "reward") {
+    G.floor = 6; G.hp = 47; G.gold = 141;
+    G.deck.push({ id: "tidecut", up: true }, { id: "wax", up: false }, { id: "resolve", up: false });
+    G.reward = { gold: 48, elite: true, choices: [
+      { id: "abyss", up: false }, { id: "inkwell", up: true }, { id: "anchor", up: false }] };
+    G.screen = "reward"; render(); return;
+  }
+  render();
+}
+stageShot();
+</script>
+</body>
+</html>
